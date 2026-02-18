@@ -1,0 +1,35 @@
+## Ignore user uploads and runtime artifacts
+/Tii/uploads/
+.DS_Store
+node_modules/
+env/
+/.env
+npm-debug.log
+dist/
+coverage/# Environment variables (contains secrets)
+.env
+.env.local
+.env.*.local
+
+# Node modules
+node_modules/
+npm-debug.log
+npm-error.log
+yarn-error.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Firebase
+firebase-debug.log
+
+# Build output (if any)
+dist/
+build/

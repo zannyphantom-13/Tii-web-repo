@@ -1,0 +1,74 @@
+{
+  "courses": {
+    "c_test_1": {
+      "title": "Intro to Applied Informatics",
+      "description": "A short test course to verify the other-courses listing and styles. Covers data basics and tools.",
+      "url": "https://example.com/intro-informatics",
+      "placement": "other",
+      "created_at": "2025-11-17T00:00:00.000Z",
+      "created_by": "system-test"
+    },
+    "c_generated_test": {
+      "title": "Generated Course (Test)",
+      "description": "A generated test course created to verify server-side page generation and lesson rendering.",
+      "url": "/Tii/courses/c_generated_test.html",
+      "placement": "curriculum",
+      "created_at": "2025-11-18T12:00:00.000Z",
+      "created_by": "local-test",
+      "lessons": {
+        "dl_1763459816648_knfq3p": {
+          "title": "Generated Course - Test Lesson",
+          "content": "This lesson was added via debug endpoint to verify generation.",
+          "topic": "Testing",
+          "weeks": "Week 1",
+          "date": "2025-11-18",
+          "other_info": "Generated test",
+          "resource_url": "",
+          "image_url": "",
+          "order": 1,
+          "published": true,
+          "created_at": "2025-11-18T08:27:19.653Z",
+          "created_by": "debug"
+        }
+      }
+    },
+    "computational-chemistry": {
+      "title": "Computational Chemistry",
+      "description": "A pathway exploring computational approaches in chemistry.",
+      "url": "/Tii/courses/computational-chemistry.html",
+      "placement": "curriculum",
+      "created_at": "2025-11-18T00:00:00.000Z",
+      "created_by": "debug",
+      "lessons": {
+        "l_debug_1": {
+          "title": "Debug Lesson: Intro",
+          "content": "This is a test lesson added directly to persistent DB for chemistry.",
+          "topic": "Intro",
+          "weeks": "Week 1",
+          "date": "2025-11-18 10:00",
+          "other_info": "Inserted by test",
+          "resource_url": "",
+          "image_url": "",
+          "order": 1,
+          "published": true,
+          "created_at": "2025-11-18T10:00:00.000Z",
+          "created_by": "debug"
+        },
+        "dl_1763454439651_maaq3q": {
+          "title": "Test Lesson (debug)",
+          "content": "This is a test lesson created by the test endpoint.",
+          "topic": "Intro",
+          "weeks": "Week 1",
+          "date": "2025-11-18 10:00",
+          "other_info": "debug test",
+          "resource_url": "",
+          "image_url": "",
+          "order": 5,
+          "published": true,
+          "created_at": "2025-11-18T08:27:19.653Z",
+          "created_by": "debug"
+        }
+      }
+    }
+  }
+}

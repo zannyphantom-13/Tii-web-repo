@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Upload Lesson - Admin</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header><a href="/Tii/admin-portal.html">← Back to Admin</a></header>
+  <style>
+    /* Upload Lesson - local improvements */
+    #existing-courses { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    #existing-courses .course-line { display:flex; gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid #f0f0f0 }
+    #existing-courses .course-line a { color: #2a6e62; font-weight:600; text-decoration:none }
+    #recent-courses { display: grid; grid-template-columns: 1fr; gap:8px; }
+    .recent-item { display:flex; gap:10px; align-items:center; padding:8px; border-radius:6px; background: #fff; border:1px solid #f0f0f0 }
+    .recent-thumb{ width:64px; height:48px; object-fit:cover; border-radius:6px; flex-shrink:0 }
+    .recent-meta { display:flex; flex-direction:column }
+    .recent-meta strong { color:#2a6e62 }
+    .recent-meta .date { font-size:12px; color:#666 }
+    @media(min-width:900px){ #existing-courses{ grid-template-columns: 1fr 300px } .recent-list{ grid-template-columns: 1fr } }
+  </style>
+  <script>
+    // Guard this page: show form only to admins. Non-admins see a friendly message.
+    (function(){
+      function parseJwt(token){
+        try{ const p = token.split('.')[1]; return JSON.parse(atob(p.replace(/-/g,'+').replace(/_/g,'/'))); }catch(e){return null}
+      }
+      const token = localStorage.getItem('authToken');
+      const payload = token ? parseJwt(token) : null;
+      if (!payload || payload.role !== 'admin'){
+        document.addEventListener('DOMContentLoaded', ()=>{
+          const main = document.querySelector('main');
+          if (main){
+            main.innerHTML = '<div style="max-width:900px;margin:24px auto;text-align:center;color:#333"><h2>Upload Restricted</h2><p>Lesson uploads are restricted to administrators. <a href="/Tii/admin-login.html">Admin login</a> or visit the <a href="/Tii/portal.html">Portal</a>.</p></div>';
+          }
+        });
+      }
+    })();
+  </script>
+    <main style="max-width:900px;margin:24px auto;display:grid;grid-template-columns:1fr 420px;gap:20px;align-items:start;">
+    <section>
+      <div class="form-card">
+      <h2>Upload New Lesson</h2>
+      <form id="upload-lesson-form">
+      <div class="form-group">
+        <label for="course-select">Course</label>
+        <select id="course-select" required></select>
+      </div>
+      <div class="form-group">
+        <label for="lesson-title">Lesson Title</label>
+        <input id="lesson-title" name="title" required />
+      </div>
+      <div class="form-group">
+        <label for="lesson-content">Content / Notes <small>(optional)</small></label>
+        <textarea id="lesson-content" name="content" rows="6" placeholder="Add lesson notes or leave blank"></textarea>
+      </div>
+      <div class="form-group">
+        <label for="lesson-topic">Topic</label>
+        <input id="lesson-topic" name="topic" />
+      </div>
+      <div class="form-group">
+        <label for="lesson-weeks">Weeks</label>
+        <input id="lesson-weeks" name="weeks" placeholder="e.g. Weeks 1-2" />
+      </div>
+      <div class="form-group">
+        <label for="lesson-date">Date & Time <small>(optional)</small></label>
+        <input id="lesson-date" name="date" type="datetime-local" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label for="lesson-other">Other info</label>
+        <input id="lesson-other" name="other_info" />
+      </div>
+      <div class="form-group">
+        <label for="lesson-image">Image (optional)</label>
+        <input id="lesson-image" name="image" type="file" accept="image/*" />
+        <div id="image-preview" style="margin-top:8px;display:none;"></div>
+      </div>
+      <div class="form-group">
+        <label for="lesson-order">Order (lower first)</label>
+        <input id="lesson-order" name="order" type="number" value="0" />
+      </div>
+      <div class="form-group">
+        <label><input id="lesson-published" name="published" type="checkbox" checked /> Published</label>
+      </div>
+      <div class="form-group">
+        <label for="resource-url">Resource URL (optional)</label>
+        <input id="resource-url" name="resource_url" placeholder="https://..." />
+      </div>
+      <button class="submit-btn" type="submit">Upload Lesson</button>
+      <div id="upload-lesson-message" style="margin-top:12px;"></div>
+      </form>
+      </div>
+    </section>
+
+    <aside style="border-left:1px solid #eee;padding-left:18px;">
+      <h3>Existing Courses</h3>
+      <div id="existing-courses" style="margin-bottom:18px;">Loading...</div>
+
+      <h3>Recently Added</h3>
+      <div id="recent-courses">Loading...</div>
+    </aside>
+    </main>
+  <script>
+    const API_URL = window.location.origin || 'http://localhost:3000';
+    let AVAILABLE_COURSES = [];
+    async function loadCourses(){
+      const sel = document.getElementById('course-select');
+      sel.innerHTML = '<option>Loading...</option>';
+      try{
+        // built-in static courses (ensure admins can add lessons to these)
+        const builtin = [
+          { id: 'computational-chemistry', title: 'Computational Chemistry', placement: 'curriculum' },
+          { id: 'bioinformatics', title: 'Bioinformatics', placement: 'curriculum' },
+          { id: 'programming', title: 'Programming', placement: 'curriculum' },
+          { id: 'data-analysis', title: 'Data Analysis', placement: 'curriculum' },
+          { id: 'drug-discovery', title: 'Drug Discovery', placement: 'curriculum' }
+        ];
+
+        const r = await fetch(API_URL + '/api/courses');
+        let courses = [];
+        if (!r.ok) {
+          // if API fails, still populate builtins
+          courses = builtin.slice();
+        } else {
+          const data = await r.json();
+          courses = (data.courses||[]);
+          // merge builtins if not present in DB (avoid duplicates by id)
+          const ids = new Set(courses.map(c => c.id));
+          builtin.forEach(b => { if (!ids.has(b.id)) courses.push(b); });
+        }
+
+        sel.innerHTML = '';
+        AVAILABLE_COURSES = courses.slice();
+        courses.forEach(c=>{
+          const opt = document.createElement('option');
+          opt.value = String(c.id || ''); // ensure value is always a string
+          opt.textContent = (c.title || c.id || 'Untitled') + ' (' + (c.placement||'other') + ')';
+          sel.appendChild(opt);
+        });
+
+        // populate side lists
+        const existing = document.getElementById('existing-courses');
+        existing.innerHTML = '';
+        courses.forEach(c => {
+          const d = document.createElement('div');
+          d.style.padding = '6px 0';
+          // prefer course page under courses/ if present (builtins use this pattern)
+          const href = c.url && c.url.length ? c.url : `/Tii/courses/${encodeURIComponent(c.id)}.html`;
+          d.innerHTML = `<a href="${href}" target="_blank">${c.title}</a> <div style="font-size:12px;color:#666">${c.placement||'other'}</div>`;
+          existing.appendChild(d);
+        });
+
+        const recent = document.getElementById('recent-courses');
+        recent.innerHTML = '';
+        courses.sort((a,b)=> new Date(b.created_at||0)-new Date(a.created_at||0)).slice(0,6).forEach(c=>{
+          const created = c.created_at ? new Date(c.created_at).toLocaleString() : '';
+          const courseUrl = (c && c.url && c.url.trim()) ? c.url : (`/Tii/courses/${encodeURIComponent(c.id)}.html`);
+          const thumb = c.thumbnail || c.image_url || c.icon || '';
+          const item = document.createElement('div'); item.className='recent-item';
+          let inner = '';
+          if(thumb) inner += `<img class="recent-thumb" src="${thumb}" alt="${(c.title||'course').replace(/"/g,'')}">`;
+          inner += `<div class="recent-meta"><strong><a href="${courseUrl}" target="_blank">${(c.title||'Untitled')}</a></strong><div class="date">${created}</div></div>`;
+          item.innerHTML = inner;
+          recent.appendChild(item);
+        });
+        // If URL includes ?course=<id>, preselect it
+        const params = new URLSearchParams(window.location.search);
+        const pre = params.get('course');
+        if (pre) {
+          try { sel.value = pre; } catch(e){}
+        }
+      }catch(e){ sel.innerHTML = '<option value="">Network error</option>'; }
+    }
+    document.getElementById('upload-lesson-form').addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const msgEl = document.getElementById('upload-lesson-message'); msgEl.textContent = '';
+      const courseId = String(document.getElementById('course-select').value || '');
+      if (!courseId || courseId === 'undefined') { msgEl.style.color='#c0392b'; msgEl.textContent='Please select a valid course.'; return; }
+      // Validate that the selected course exists in the authoritative list fetched earlier
+      const matched = (AVAILABLE_COURSES || []).find(ci => String(ci.id) === String(courseId));
+      if (!matched) {
+        msgEl.style.color = '#c0392b';
+        msgEl.textContent = 'Selected course not found. Please refresh the page and try again.';
+        return;
+      }
+      const title = document.getElementById('lesson-title').value.trim();
+      const content = document.getElementById('lesson-content').value.trim();
+      const resource_url = document.getElementById('resource-url').value.trim();
+      const token = localStorage.getItem('authToken');
+      if(!token){ msgEl.style.color='#c0392b'; msgEl.textContent='You must be logged in as admin.'; return; }
+      try{
+        // upload image first if provided
+        let image_url = '';
+        const imgFile = document.getElementById('lesson-image').files[0];
+        if (imgFile) {
+          // Try multipart upload first
+          try {
+            const fd = new FormData(); fd.append('image', imgFile);
+            const up = await fetch(`${API_URL}/api/uploads/lessons`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd });
+            if (up.status === 501) {
+              // server suggests base64 fallback
+              const dataUrl = await readFileAsDataURL(imgFile);
+              const base = await fetch(`${API_URL}/api/uploads/lessons/base64`, { method: 'POST', headers: { 'Content-Type':'application/json', 'Authorization':'Bearer ' + token }, body: JSON.stringify({ filename: imgFile.name, data: dataUrl }) });
+              if (base.ok) { const jb = await base.json(); image_url = jb.url || ''; }
+            } else if (up.ok) {
+              const ju = await up.json(); image_url = ju.url || '';
+            } else {
+              // try base64 fallback
+              const dataUrl = await readFileAsDataURL(imgFile);
+              const base = await fetch(`${API_URL}/api/uploads/lessons/base64`, { method: 'POST', headers: { 'Content-Type':'application/json', 'Authorization':'Bearer ' + token }, body: JSON.stringify({ filename: imgFile.name, data: dataUrl }) });
+              if (base.ok) { const jb = await base.json(); image_url = jb.url || ''; }
+            }
+          } catch (ue) {
+            msgEl.style.color='#c0392b'; msgEl.textContent = 'Image upload failed: ' + (ue && ue.message ? ue.message : '');
+            // continue without image_url
+          }
+        }
+        const order = Number(document.getElementById('lesson-order').value || 0);
+        const published = !!document.getElementById('lesson-published').checked;
+        const topic = document.getElementById('lesson-topic').value.trim();
+        const weeks = document.getElementById('lesson-weeks').value.trim();
+        let date = document.getElementById('lesson-date').value;
+        // Convert datetime-local to readable string if present
+        if (date) {
+          // If browser returns ISO format, convert to local string
+          try {
+            const d = new Date(date);
+            if (!isNaN(d.getTime())) date = d.toLocaleString();
+          } catch(e) {}
+        } else {
+          date = '';
+        }
+        const other_info = document.getElementById('lesson-other').value.trim();
+        const resp = await fetch(`${API_URL}/api/courses/${courseId}/lessons`,{
+          method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body:JSON.stringify({ title, content, resource_url, order, published, topic, weeks, date, other_info, image_url })
+        });
+        const data = await resp.json();
+        if(resp.ok){ 
+          msgEl.style.color='#2a6e62'; msgEl.textContent='Lesson uploaded.'; 
+          document.getElementById('upload-lesson-form').reset();
+          // show a link to the course page so admins can verify the new lesson
+          const container = document.getElementById('upload-lesson-message');
+          container.innerHTML = '';
+            // Find the selected course object to get the authoritative URL (handles added courses)
+            const selected = (AVAILABLE_COURSES || []).find(ci => String(ci.id) === String(courseId));
+            const courseUrl = (selected && selected.url) ? selected.url : `/Tii/courses/${courseId}.html`;
+            const link = document.createElement('a');
+            link.href = courseUrl; link.target = '_blank'; link.textContent = 'View course page';
+          link.className = 'explore-btn'; link.style.display = 'inline-block'; link.style.marginRight = '12px';
+          container.appendChild(link);
+          const openBtn = document.createElement('button');
+          openBtn.textContent = 'Open now'; openBtn.className = 'submit-btn'; openBtn.style.marginLeft='6px';
+          openBtn.addEventListener('click', ()=> window.open(courseUrl, '_blank'));
+          container.appendChild(openBtn);
+        } else{ msgEl.style.color='#c0392b'; msgEl.textContent = data.message || 'Failed to upload lesson.'; }
+      }catch(err){ msgEl.style.color='#c0392b'; msgEl.textContent='Network error: '+err.message; }
+    });
+    // helper: read file to dataURL
+    function readFileAsDataURL(file){
+      return new Promise((resolve,reject)=>{
+        const r = new FileReader(); r.onload = ()=>resolve(r.result); r.onerror = reject; r.readAsDataURL(file);
+      });
+    }
+
+    loadCourses();
+
+    // image preview
+    document.getElementById('lesson-image').addEventListener('change', async function(){
+      const p = document.getElementById('image-preview');
+      const f = this.files[0]; if(!f){ p.style.display='none'; p.innerHTML=''; return; }
+      const url = URL.createObjectURL(f);
+      p.style.display='block'; p.innerHTML = `<img src="${url}" style="max-width:100%;border-radius:6px;border:1px solid #eee"/>`;
+    });
+  </script>
+</body>
+</html>
